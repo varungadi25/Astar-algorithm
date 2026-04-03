@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A* Ambulance Routing</title>
+    <style>
+        /* Modern reset, dark theme layout */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0a0a1a;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            /* Prevent scrolling/overflow */
+        }
+
+        /* Layout: Canvas on left, Info on right */
+        #canvas-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: radial-gradient(circle at center, #111122 0%, #0a0a1a 100%);
+        }
+
+        canvas {
+            background-color: transparent;
+            border: 2px solid #00aaff;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0, 170, 255, 0.2);
+        }
+
+        #info-panel {
+            width: 350px;
+            background-color: #1a1a2e;
+            padding: 25px;
+            box-shadow: -5px 0 15px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            border-left: 3px solid #00ff88;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        h1 {
+            color: #00ff88;
+            font-size: 22px;
+            margin-top: 0;
+            margin-bottom: 25px;
+            text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+        }
+
+        .stat {
+            margin-bottom: 15px;
+            font-size: 15px;
+            color: #aaa;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .stat span {
+            color: #00ff88;
+            font-weight: bold;
+            display: block;
+            margin-top: 5px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 14px;
+            margin-top: 10px;
+            background-color: #00aaff;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.2s;
+            box-shadow: 0 4px 10px rgba(0, 170, 255, 0.3);
+        }
+
+        button:hover {
+            background-color: #0088cc;
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        #btn-reset {
+            background-color: #333;
+            box-shadow: none;
+            border: 1px solid #555;
+        }
+
+        #btn-reset:hover {
+            background-color: #444;
+        }
+
+        .toggle-container {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px;
+            border-radius: 5px;
+            border: 1px solid #333;
+        }
+
+        .toggle-container input {
+            margin-right: 12px;
+            transform: scale(1.5);
+            accent-color: #ffaa00;
+        }
+
+        .toggle-container label {
+            font-size: 15px;
+            font-weight: bold;
+            color: #eee;
+            cursor: pointer;
+        }
+
+        #final-path-text {
+            word-wrap: break-word;
+            font-size: 14px;
+            color: #00ff88;
+            font-family: monospace;
+            line-height: 1.4;
+        }
+
+        .legend {
+            margin-top: auto;
+            padding-top: 20px;
+            font-size: 13px;
+            color: #888;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .color-box {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="canvas-container">
+        <!-- Explicit canvas width and height for proper rendering -->
+        <canvas id="mapCanvas" width="800" height="600"></canvas>
+    </div>
+
+    <div id="info-panel">
+        <h1>A* Ambulance Routing</h1>
+
+        <div class="stat">Start Intersect: <span id="val-start">Not Selected</span></div>
+        <div class="stat">Destination: <span id="val-end">Not Selected</span></div>
+
+        <button id="btn-start">Start Routing</button>
+        <button id="btn-reset">Reset Map</button>
+
+        <div class="toggle-container">
+            <input type="checkbox" id="traffic-toggle">
+            <label for="traffic-toggle">Simulate Heavy Traffic</label>
+        </div>
+
+        <hr style="border-color: #333; margin: 25px 0; width: 100%;">
+
+        <div class="stat">Nodes Explored: <span id="val-explored" style="color: #ffcc00;">0</span></div>
+        <div class="stat">Path Cost f(n): <span id="val-cost">0</span></div>
+        <div class="stat" style="margin-bottom: 0;">Final Route: <span id="final-path-text">-</span></div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="color-box" style="background:#ffcc00;"></div> Open List (Evaluating)
+            </div>
+            <div class="legend-item">
+                <div class="color-box" style="background:#ff3333;"></div> Closed List (Explored)
+            </div>
+            <div class="legend-item">
+                <div class="color-box" style="background:#00ff88;"></div> Optimal Path
+            </div>
+            <div class="legend-item">
+                <div class="color-box" style="background:#ffaa00; border-radius: 0; width: 20px; height: 4px;"></div>
+                Heavy Traffic Route
+            </div>
+        </div>
+    </div>
+
+    <!-- Embedded JavaScript -->
+    <script>
+        // DOM Elements
+        const canvas = document.getElementById('mapCanvas');
+        const ctx = canvas.getContext('2d');
+        const valStart = document.getElementById('val-start');
+        const valEnd = document.getElementById('val-end');
+        const btnStart = document.getElementById('btn-start');
+        const btnReset = document.getElementById('btn-reset');
+        const trafficToggle = document.getElementById('traffic-toggle');
+        const valExplored = document.getElementById('val-explored');
+        const valCost = document.getElementById('val-cost');
+        const valPath = document.getElementById('final-path-text');
+
+        // 12 Hardcoded Node Positions (800x600 grid)
+        const nodes = {
+            'HOSPITAL': { id: 'HOSPITAL', name: 'Hospital', x: 100, y: 100 },
+            'FIRE': { id: 'FIRE', name: 'Fire Station', x: 100, y: 350 },
+            'CITY': { id: 'CITY', name: 'City Center', x: 400, y: 300 },
+            'PARK': { id: 'PARK', name: 'North Park', x: 400, y: 100 },
+            'AIRPORT': { id: 'AIRPORT', name: 'Airport', x: 700, y: 100 },
+            'SUBURBAN': { id: 'SUBURBAN', name: 'Suburban', x: 750, y: 300 },
+            'INDUSTRIAL': { id: 'INDUSTRIAL', name: 'Industrial', x: 700, y: 500 },
+            'PORT': { id: 'PORT', name: 'Port', x: 400, y: 500 },
+            'UNI': { id: 'UNI', name: 'University', x: 250, y: 200 },
+            'TECH': { id: 'TECH', name: 'Tech Park', x: 250, y: 450 },
+            'MALL': { id: 'MALL', name: 'Shopping Mall', x: 550, y: 200 },
+            'STADIUM': { id: 'STADIUM', name: 'Stadium', x: 550, y: 400 }
+        };
+
+        // Edges connecting nodes
+        const edgesRef = [
+            { a: 'HOSPITAL', b: 'PARK', traffic: false },
+            { a: 'HOSPITAL', b: 'UNI', traffic: true },
+            { a: 'HOSPITAL', b: 'FIRE', traffic: false },
+            { a: 'FIRE', b: 'TECH', traffic: false },
+            { a: 'TECH', b: 'CITY', traffic: false },
+            { a: 'TECH', b: 'PORT', traffic: false },
+            { a: 'UNI', b: 'CITY', traffic: true },
+            { a: 'PARK', b: 'MALL', traffic: false },
+            { a: 'PARK', b: 'CITY', traffic: false },
+            { a: 'CITY', b: 'MALL', traffic: true },
+            { a: 'CITY', b: 'STADIUM', traffic: false },
+            { a: 'CITY', b: 'PORT', traffic: true },
+            { a: 'MALL', b: 'AIRPORT', traffic: false },
+            { a: 'MALL', b: 'SUBURBAN', traffic: false },
+            { a: 'STADIUM', b: 'SUBURBAN', traffic: true },
+            { a: 'STADIUM', b: 'INDUSTRIAL', traffic: false },
+            { a: 'PORT', b: 'INDUSTRIAL', traffic: false },
+            { a: 'AIRPORT', b: 'SUBURBAN', traffic: false }
+        ];
+
+        // Process edges to calculate base distance cost
+        const edges = [];
+        edgesRef.forEach(e => {
+            const n1 = nodes[e.a];
+            const n2 = nodes[e.b];
+            const dx = n1.x - n2.x;
+            const dy = n1.y - n2.y;
+            const dist = Math.round(Math.sqrt(dx * dx + dy * dy)); // Euclidean distance as base cost
+
+            // Add bi-directional edges
+            edges.push({ from: e.a, to: e.b, cost: dist, trafficProne: e.traffic });
+            edges.push({ from: e.b, to: e.a, cost: dist, trafficProne: e.traffic });
+        });
+
+        // App State
+        let startNodeId = null;
+        let endNodeId = null;
+        let trafficEnabled = false;
+
+        let astarOpenMap = new Map();  // For quick O(1) lookups
+        let astarOpenQueue = [];       // For finding min f(n)
+        let astarClosedList = new Set();
+        let cameFrom = new Map();
+        let gScore = new Map();
+        let fScore = new Map();
+        let exploredCount = 0;
+        let finalPathIds = [];
+        let searchingNodeId = null;
+
+        let animTimer = null;
+        let ambulanceTimer = null;
+        let isSimulating = false;
+        let ambulancePos = null;
+
+        // Colors
+        const COLOR_BG = '#111122';
+        const COLOR_EDGE = '#334466';
+        const COLOR_EDGE_TRAFFIC = '#ffaa00';
+        const COLOR_NODE_DEFAULT = '#444466';
+        const COLOR_NODE_OPEN = '#ffcc00';
+        const COLOR_NODE_CLOSED = '#ff3333';
+        const COLOR_NODE_PATH = '#00ff88';
+        const COLOR_TEXT = '#ffffff';
+
+        // Traffic multiplier
+        const TRAFFIC_MULTIPLIER = 5;
+
+        // Pre-Drawing initialization (called IMMEDIATELY on load)
+        window.addEventListener('DOMContentLoaded', () => {
+            // Guarantee ctx exists and variables are loaded
+            if (ctx) {
+                drawMap();
+            } else {
+                console.error("Canvas context not successfully initialized.");
+            }
+        });
+
+        // Event Listeners
+        canvas.addEventListener('click', handleMapClick);
+        btnStart.addEventListener('click', startAStarAlgorithm);
+        btnReset.addEventListener('click', fullReset);
+        trafficToggle.addEventListener('change', (e) => {
+            trafficEnabled = e.target.checked;
+            // If we already finished a path or in middle, user might want to see difference
+            // We just let them click reset or start, but we should redraw to show traffic edges
+            drawMap();
+        });
+
+        // Core Drawing Function (Draws Edges first, then Nodes, then text)
+        function drawMap() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. Draw Edges (Lines)
+            const drawnEdges = new Set(); // To prevent drawing bi-directional lines twice
+
+            edges.forEach(edge => {
+                const edgeKey1 = `${edge.from}-${edge.to}`;
+                const edgeKey2 = `${edge.to}-${edge.from}`;
+                if (drawnEdges.has(edgeKey1) || drawnEdges.has(edgeKey2)) return;
+                drawnEdges.add(edgeKey1);
+
+                const n1 = nodes[edge.from];
+                const n2 = nodes[edge.to];
+
+                // Determine if part of final path
+                let isPath = false;
+                for (let i = 0; i < finalPathIds.length - 1; i++) {
+                    if ((finalPathIds[i] === edge.from && finalPathIds[i + 1] === edge.to) ||
+                        (finalPathIds[i] === edge.to && finalPathIds[i + 1] === edge.from)) {
+                        isPath = true; break;
+                    }
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(n1.x, n1.y);
+                ctx.lineTo(n2.x, n2.y);
+
+                if (isPath) {
+                    ctx.strokeStyle = COLOR_NODE_PATH;
+                    ctx.lineWidth = 6;
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = COLOR_NODE_PATH;
+                } else if (edge.trafficProne && trafficEnabled) {
+                    ctx.strokeStyle = COLOR_EDGE_TRAFFIC;
+                    ctx.lineWidth = 4;
+                    ctx.shadowBlur = 0;
+                } else {
+                    ctx.strokeStyle = COLOR_EDGE;
+                    ctx.lineWidth = 2;
+                    ctx.shadowBlur = 0;
+                }
+
+                ctx.stroke();
+                ctx.shadowBlur = 0; // reset
+
+                // Optional: Draw edge weight
+                const mx = (n1.x + n2.x) / 2;
+                const my = (n1.y + n2.y) / 2;
+                const cost = trafficEnabled && edge.trafficProne ? edge.cost * TRAFFIC_MULTIPLIER : edge.cost;
+
+                ctx.fillStyle = COLOR_BG;
+                ctx.fillRect(mx - 15, my - 10, 30, 20);
+
+                ctx.fillStyle = isPath ? COLOR_NODE_PATH : '#8899aa';
+                ctx.font = '12px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(cost, mx, my);
+            });
+
+            // 2. Draw Nodes (Circles) ON TOP
+            Object.values(nodes).forEach(node => {
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, 20, 0, Math.PI * 2); // Radius >= 20px
+
+                let fillColor = COLOR_NODE_DEFAULT;
+                let strokeColor = '#223344';
+                let lineWidth = 2;
+                let isStartEnd = (node.id === startNodeId || node.id === endNodeId);
+
+                if (finalPathIds.includes(node.id)) {
+                    fillColor = COLOR_NODE_PATH;
+                    strokeColor = '#ffffff';
+                } else if (astarClosedList.has(node.id)) {
+                    fillColor = COLOR_NODE_CLOSED;
+                } else if (astarOpenMap.has(node.id)) {
+                    fillColor = COLOR_NODE_OPEN;
+                }
+
+                if (node.id === searchingNodeId) {
+                    strokeColor = '#ffffff';
+                    lineWidth = 4;
+                }
+
+                if (isStartEnd) {
+                    strokeColor = '#00aaff';
+                    lineWidth = 4;
+                }
+
+                ctx.fillStyle = fillColor;
+                ctx.strokeStyle = strokeColor;
+                ctx.lineWidth = lineWidth;
+
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // 3. Draw Labels LAST
+            Object.values(nodes).forEach(node => {
+                ctx.fillStyle = COLOR_TEXT;
+                ctx.font = 'bold 14px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.shadowBlur = 4;
+                ctx.shadowColor = '#000000';
+
+                // Draw name below node
+                ctx.fillText(node.name, node.x, node.y + 35);
+                ctx.shadowBlur = 0;
+
+                // Draw markers for Start/End
+                if (node.id === startNodeId) {
+                    ctx.fillStyle = '#00aaff';
+                    ctx.font = 'bold 16px Arial';
+                    ctx.fillText('START', node.x, node.y - 30);
+                } else if (node.id === endNodeId) {
+                    ctx.fillStyle = '#ffaa00';
+                    ctx.font = 'bold 16px Arial';
+                    ctx.fillText('DEST', node.x, node.y - 30);
+                }
+            });
+
+            // 4. Draw Ambulance Emoji
+            if (ambulancePos) {
+                ctx.font = '32px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                // Remove shadow for emoji (renders cleaner)
+                ctx.shadowBlur = 0;
+                ctx.fillText('🚑', ambulancePos.x, ambulancePos.y);
+            }
+        }
+
+        // Handle clicking on Canvas to select Start/End
+        function handleMapClick(e) {
+            if (isSimulating) return; // Block clicks during simulation
+
+            const rect = canvas.getBoundingClientRect();
+            // Scale appropriately in case canvas CSS size differs from intrinsic 800x600 size
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clickX = (e.clientX - rect.left) * scaleX;
+            const clickY = (e.clientY - rect.top) * scaleY;
+
+            // Hit detect node
+            let clickedNodeId = null;
+            const HIT_RADIUS = 30; // generous click area
+
+            for (const key in nodes) {
+                const n = nodes[key];
+                const dx = n.x - clickX;
+                const dy = n.y - clickY;
+                if (Math.sqrt(dx * dx + dy * dy) <= HIT_RADIUS) {
+                    clickedNodeId = n.id;
+                    break;
+                }
+            }
+
+            if (clickedNodeId) {
+                if (!startNodeId) {
+                    startNodeId = clickedNodeId;
+                    valStart.textContent = nodes[clickedNodeId].name;
+                } else if (!endNodeId && clickedNodeId !== startNodeId) {
+                    endNodeId = clickedNodeId;
+                    valEnd.textContent = nodes[clickedNodeId].name;
+                } else if (startNodeId && endNodeId) {
+                    // Reset and start fresh selection
+                    resetAStarState();
+                    startNodeId = clickedNodeId;
+                    endNodeId = null;
+                    valStart.textContent = nodes[clickedNodeId].name;
+                    valEnd.textContent = 'Not Selected';
+                }
+                drawMap();
+            }
+        }
+
+        // Euclidean distance heuristic
+        function heuristic(nodeA, nodeB) {
+            const dx = nodeA.x - nodeB.x;
+            const dy = nodeA.y - nodeB.y;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        // Initialize A* algorithms structures
+        function startAStarAlgorithm() {
+            if (!startNodeId || !endNodeId) {
+                alert("Please click on two nodes on the map to set Start and Destination.");
+                return;
+            }
+            if (isSimulating) return;
+
+            // Clean previous run data, but keep start/end nodes
+            resetAStarState();
+
+            isSimulating = true;
+            btnStart.disabled = true;
+            trafficToggle.disabled = true;
+
+            // Initialize structures
+            gScore.clear();
+            fScore.clear();
+            cameFrom.clear();
+            astarClosedList.clear();
+            astarOpenMap.clear();
+            astarOpenQueue = [];
+            exploredCount = 0;
+
+            // Set all defaults to Infinity
+            Object.keys(nodes).forEach(id => {
+                gScore.set(id, Infinity);
+                fScore.set(id, Infinity);
+            });
+
+            // Setup start node
+            gScore.set(startNodeId, 0);
+            fScore.set(startNodeId, heuristic(nodes[startNodeId], nodes[endNodeId]));
+
+            astarOpenMap.set(startNodeId, true);
+            astarOpenQueue.push(startNodeId);
+
+            // Start the interval (process ONE node from open set per frame)
+            animTimer = setInterval(stepAStar, 200);
+        }
+
+        // Process a single node from the open set
+        function stepAStar() {
+            if (astarOpenQueue.length === 0) {
+                // Open set empty without finding end -> Failure
+                clearInterval(animTimer);
+                isSimulating = false;
+                btnStart.disabled = false;
+                trafficToggle.disabled = false;
+                valPath.textContent = "NO ROUTE FOUND!";
+                valPath.style.color = '#ff3333';
+                drawMap();
+                return;
+            }
+
+            // Find node with minimum fScore in the Open Queue
+            astarOpenQueue.sort((a, b) => fScore.get(a) - fScore.get(b));
+            const currentId = astarOpenQueue.shift(); // Remove minimum
+            astarOpenMap.delete(currentId);
+
+            searchingNodeId = currentId;
+            exploredCount++;
+
+            // Update UI
+            valExplored.textContent = exploredCount;
+            valCost.textContent = Math.round(fScore.get(currentId));
+
+            // Goal reached?
+            if (currentId === endNodeId) {
+                clearInterval(animTimer);
+                reconstructPath(currentId);
+                return;
+            }
+
+            // Add current to closed list
+            astarClosedList.add(currentId);
+
+            // Fetch neighbors
+            const neighborsList = edges.filter(e => e.from === currentId);
+
+            neighborsList.forEach(edge => {
+                const neighborId = edge.to;
+
+                // Skip fully evaluated nodes
+                if (astarClosedList.has(neighborId)) return;
+
+                const edgeActualCost = (trafficEnabled && edge.trafficProne) ? edge.cost * TRAFFIC_MULTIPLIER : edge.cost;
+                const tentative_gScore = gScore.get(currentId) + edgeActualCost;
+
+                // Better path found or brand new node
+                if (tentative_gScore < gScore.get(neighborId)) {
+                    cameFrom.set(neighborId, currentId);
+                    gScore.set(neighborId, tentative_gScore);
+                    const hCost = heuristic(nodes[neighborId], nodes[endNodeId]);
+                    fScore.set(neighborId, tentative_gScore + hCost);
+
+                    if (!astarOpenMap.has(neighborId)) {
+                        astarOpenMap.set(neighborId, true);
+                        astarOpenQueue.push(neighborId);
+                    }
+                }
+            });
+
+            // Redraw canvas with updated node colors step-by-step
+            drawMap();
+        }
+
+        function reconstructPath(currentId) {
+            finalPathIds = [currentId];
+            let curr = currentId;
+
+            // Backtrack through cameFrom map
+            while (cameFrom.has(curr)) {
+                curr = cameFrom.get(curr);
+                finalPathIds.unshift(curr);
+            }
+
+            searchingNodeId = null;
+            valPath.textContent = finalPathIds.map(id => nodes[id].name).join(" ➔ ");
+            valPath.style.color = COLOR_NODE_PATH;
+
+            drawMap(); // Draw the final solid green line
+
+            // Initiate Ambulance Animation
+            startAmbulanceAnimation();
+        }
+
+        function startAmbulanceAnimation() {
+            if (finalPathIds.length < 2) return;
+
+            let currentPathIndex = 0;
+            let interpolationT = 0;
+            const SPEED = 0.02; // amount to move per frame
+
+            function animateAmbulanceFrame() {
+                if (currentPathIndex >= finalPathIds.length - 1) {
+                    // Reached the end destination
+                    isSimulating = false;
+                    btnStart.disabled = false;
+                    trafficToggle.disabled = false;
+                    return;
+                }
+
+                const p1 = nodes[finalPathIds[currentPathIndex]];
+                const p2 = nodes[finalPathIds[currentPathIndex + 1]];
+
+                // Linear interpolation coordinates
+                const x = p1.x + (p2.x - p1.x) * interpolationT;
+                const y = p1.y + (p2.y - p1.y) * interpolationT;
+
+                ambulancePos = { x, y };
+
+                // Redraw map with ambulance overlay
+                drawMap();
+
+                interpolationT += SPEED;
+
+                if (interpolationT >= 1) {
+                    interpolationT = 0;
+                    currentPathIndex++;
+                }
+
+                ambulanceTimer = requestAnimationFrame(animateAmbulanceFrame);
+            }
+
+            // Start the loop
+            ambulanceTimer = requestAnimationFrame(animateAmbulanceFrame);
+        }
+
+        function resetAStarState() {
+            clearInterval(animTimer);
+            cancelAnimationFrame(ambulanceTimer);
+
+            astarOpenMap.clear();
+            astarOpenQueue = [];
+            astarClosedList.clear();
+            cameFrom.clear();
+            finalPathIds = [];
+            searchingNodeId = null;
+            ambulancePos = null;
+            isSimulating = false;
+            exploredCount = 0;
+
+            valExplored.textContent = '0';
+            valCost.textContent = '0';
+            valPath.textContent = '-';
+            valPath.style.color = '#00ff88';
+
+            btnStart.disabled = false;
+            trafficToggle.disabled = false;
+        }
+
+        function fullReset() {
+            resetAStarState();
+            startNodeId = null;
+            endNodeId = null;
+            valStart.textContent = 'Not Selected';
+            valEnd.textContent = 'Not Selected';
+            drawMap();
+        }
+
+    </script>
+</body>
+
+</html>
